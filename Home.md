@@ -120,9 +120,9 @@ array="""Telescope location in the field (TLLOC) the parameters are:
    -the pointing offset in the x direction
    -the pointing offset in the y direction
 
-  # AP:These are coordinates taken from CORSIKA card, in which the
-  # coords are X(North), Y(West), Z(down). To be consistent I exchanged
-  # X <-> Y and changed sign to this new X. Z is set as 0.
+ coordinates taken from CORSIKA card, in which the
+ coords are X(North), Y(West), Z(down). To be consistent I exchanged
+ X <-> Y and changed sign to this new X. Z is set as 0.
 
 * TLLOC   1       0.0       0.0       0.0  5.6  0.0  0.0
 """
@@ -343,3 +343,62 @@ the svn repository, can replace a DC telescope with an SC telescope;
 Be sure to activate the SC factory with a new TELFAC line above. Coordinates taken from CORSIKA card, in which the coords are X(North), Y(West), Z(down). X <-> Y are exchanged and changed sign to this new X. Z is set as 0. 
 * ARRAYTEL {telID:>2} {factoryID} {factoryType:>6}   {x:>11.3f}  {y:>11.3f}  {z:>11.3f}  {xoffset:>3.2f}  {yoffset:>3.2f}  {print_mode}
 )
+
+
+# CARE dedicated page
+
+For details on CARE, visit the website ​http://otte.gatech.edu/care/tutorial/. In this page will be discussed how it works within the GORCA framework and some of its results 
+
+## Configurations
+In the care_cfg folder there are templates of the configuration files for CARE and common configuration files. The real configuration files will be automatically built by the script care.sh inside the Run folder, substituting properly all the words inside @ delimiters.
+SST-1M.cfg
+
+The configuration files needed to run CARE is self documented with comments inside the file. What follows are the essential default configuration for SST-1M inside SST-1M.cfg file (refer to the file for the meaning of such parameters). 
+
+SINGLEPEAMPLSIGMA is estimated fitting the first peak of the measured SPE with a gaussian and taking the σ. 
+
+ TRACELENGTH and STARTSAMPLINGBEFOREAVERAGEPHOTONARRIVALTIME are rough setting. It would be better to take a GrOptics simulations and test the time span distribution of the events. If TRACELENGTH is too short, some events must be missed of not taken in full. If STARTSAMPLINGBEFOREAVERAGEPHOTONARRIVALTIME is too small, earlier events from the average arrival time might be missed. In the CARE log file the summary of such missed events is show at the end as follow:
+
+The trace was too short on the low end: 1 times
+The trace was too short on the high end: 0 times
+The trace was too short at the high end: 0 times for the FADC
+The trace was too short at the lower end: 0 times for the FADC
+
+QESIGMA and GAINSIGMA are set to -1 for now (stable PDE and gain of the pixels). For the future: it might be necessary to simulate a realistic case with fluctuating PDE and gain in the pixels.
+
+USENSB and NSBRATEPERPIXEL might change accordingly to the study needed.
+
+USEGAINDROP is an option to use the gain drop as a function of NSB. 
+
+FADCOFFSETFROMTRIGGER is set to be 8 ns for now (i.e. the FADC signal starts 8 ns BEFORE the trigger time), but further study might change this.
+
+For now SST-1M does not use non homogeneous camera, i.e. in the camera there are not an area with pixels that behave differently from the default. Therefore no PATCH are defined, If in the future this statement change, this file must be properly prepared and USETRIGGERSUBFIELDS 0 1 must be set. An example is the file patches.dat, still inside care_cfg folder. 
+
+pulse_SST-1M_AfterPreampHighGain.dat and pulse_SST-1M_AfterPreampLowGain.dat
+
+This files contains the pulse shape(s). SST-1M uses only "high gain", therefore pulse_SST-1M_AfterPreampLowGain.dat is just a copy of pulse_SST-1M_AfterPreampHighGain.dat. NOTE: the two are kept separated for possible future uses.
+
+These file are built as follow: first line is <mV level> <relativeGain>, then follows row by row data from the columns <time [ns]> <fraction>. Multiple pulses might follow, separated by an empty line and build again with a first line <mV level> <relativeGain> and then the <time [ns]> <fraction>. The unit of <fraction> is not really important, since it will be normalized by CARE to have a pulse area of 1 (and then multiplied by the number of pe and converted in mV).
+
+<mV level> indicated the mV UNTIL the pulse is valid. Beyond this value, the next pulse is used until its <mV level> and with a relative gain <relativeGain> to the first pulse (the first will be always normalized to have area 1, but other pulses might have a different proportionality). In this way can be simulated the evolution of the pulse shape whenever electronic non-linearity kicks in.
+The files will be automatically used by the scripts in Run folder. we don't use High/Low gain channels, but instead, there is the pulse shape after preamplifier, and all_pulses.dat that contains pulse shapes for different PE levels from measurements and a B-spline interpolation out of [Spline interpolation](https://github.com/cta-sst-1m/digicampipe/blob/dfd0f262c1fd9e5032064cf6928613d096714b6e/template.py)
+
+
+## Telescopes
+
+The telescopes settings are build accordingly the script in Run folder and as explained there. In care_cfg folder are prepared two example files: single_telescope.dat (single central telescope) and mc-sst_telescopes.dat (mini-array 7 telescopes accordingly the MC-SST community).
+
+In single_telescope.dat there are no array trigger, for obvious reasons (TELNEXTNEIGHBOR 0), but with mc-sst_telescopes.dat the parameters TELMULTIPLICITY and ARRAYCOINCIDENCE might be tuned.
+
+In the telescope definition TLCFG there is a value (6th column) which represent the Winston cones efficiency. The funnel are not simulated (a future implementation?) but a transmittance value can be set. For the SST-1M the value is set as 0.88, and it is calculated integrating the sst-1m_funnels.dat data weighted by the probability of incoming angle into the funnels lightguide_weights.txt(Fig. 2) estimated by ZEMAX simulations. The calculation is done using the script winston_cone_average.py with the call ./winston_cone_average.py sst-1m_funnels.dat -l lightguide_weights.txt. 
+
+## PDE
+
+In care_cfg folder, there are qe.dat (a table of the PDE measured for SST-1M) and funnels_borofilter540nm.dat (a table of the wavelength filter due the camera window and funnel absorption, Fig. 4). The script qe_print.py is able to merge the two an produce a filtered PDE: the result is the file file qe-fresnel_care.dat (produced with the command ./qe_print.py qe.dat funnels_borofilter540nm.dat -o qe-fresnel_care.dat. The PDE should vary with the NSB. For this purpose, measurement of PDE for 4 NSB levels are present in the configuration folder.  
+
+## Camera descriptor
+
+The file SST-1M_camera_descriptor.dat is the file built to describe
+
+    pixels: parameters PMPIX for the location and size, PIXNGHBR to identify their neighborhood, SIPMPARS for the SiPM characterization such as the number of cells and the optical crosstalk
+    patches: GROUP and GRPNGHBR for the their neighborhood; TO NOT BE CONFUSED WITH THE PARAMETER PATCH, which describe non-homogeneous region in the camera.  
